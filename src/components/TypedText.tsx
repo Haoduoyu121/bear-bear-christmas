@@ -1,0 +1,84 @@
+/** 每个“字块”出现的间隔（毫秒）。越小越快。 */
+export const TYPE_STEP_MS = 16;
+/** 信纸展开后，第一个字出现前的留白（毫秒）。 */
+export const TYPE_BASE_DELAY_MS = 420;
+
+const CLOSING_PUNCTUATION = new Set(Array.from('，。！？；：、）》」』】〉…—·,.!?;:%)]}”’'));
+const OPENING_PUNCTUATION = new Set(Array.from('（《「『【〈“‘([{'));
+const ASCII_WORD = /[A-Za-z0-9]/;
+const ASCII_WORD_PART = /[A-Za-z0-9.\-/:]/;
+
+/**
+ * 把文本拆成打字机字块。
+ *
+ * 大多数字符一个字块；连续的数字（如日期 2024.12.25）放在一起，
+ * 收尾标点跟着前一个字，避免换行时标点孤零零跑到下一行。
+ * 这是一层排版保护，不会改变文字内容。
+ */
+export function tokenizeForTypewriter(text: string): string[] {
+  const chars = Array.from(text);
+  const tokens: string[] = [];
+  let index = 0;
+
+  while (index < chars.length) {
+    const char = chars[index];
+
+    if (CLOSING_PUNCTUATION.has(char) && tokens.length > 0) {
+      tokens[tokens.length - 1] += char;
+      index += 1;
+      continue;
+    }
+
+    if (OPENING_PUNCTUATION.has(char)) {
+      if (index + 1 < chars.length) {
+        tokens.push(char + chars[index + 1]);
+        index += 2;
+      } else {
+        tokens.push(char);
+        index += 1;
+      }
+      continue;
+    }
+
+    if (ASCII_WORD.test(char)) {
+      let end = index + 1;
+      while (end < chars.length && ASCII_WORD_PART.test(chars[end])) end += 1;
+      tokens.push(chars.slice(index, end).join(''));
+      index = end;
+      continue;
+    }
+
+    tokens.push(char);
+    index += 1;
+  }
+
+  return tokens;
+}
+
+interface TypedTextProps {
+  tokens: string[];
+  /** 这一段从整封信的第几个字块开始 */
+  startToken: number;
+  /** 整封信当前已经显示到第几个字块 */
+  visibleTokens: number;
+}
+
+/**
+ * 按进度显示文字的字块。
+ * 还没显示的字块也留在 DOM 里（占住原来的排版位置），
+ * 所以文字打出来时整封信不会上下跳动。
+ */
+export function TypedText({ tokens, startToken, visibleTokens }: TypedTextProps) {
+  return (
+    <>
+      {tokens.map((token, index) => {
+        const shown = startToken + index < visibleTokens;
+        return (
+          <span key={index} className={`typed-char ${shown ? 'is-shown' : ''}`}>
+            {token}
+          </span>
+        );
+      })}
+    </>
+  );
+}

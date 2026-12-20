@@ -296,15 +296,15 @@ git remote add origin https://github.com/Haoduoyu121/bear-bear-christmas.git
 
 > 仓库名如果不是 `bear-bear-christmas`，把上面命令和最终链接里的仓库名同步替换即可。
 
-### 第 3 步：等待 GitHub Actions 发布
+### 第 3 步：启用 Pages，等待 GitHub Actions 发布
 
-push 成功后，打开仓库的 **Actions** 标签，会看到 `Deploy to GitHub Pages` 正在运行。第一次大约需要 1–3 分钟。
+**首次部署前**，先打开仓库的 **Settings → Pages**，在 **Build and deployment → Source** 选择 **GitHub Actions**。这一步只需要设置一次。
 
-工作流里包含 `actions/configure-pages` 的 `enablement: true`，正常情况下会自动启用 Pages。如果部署步骤提示 Pages 没有启用：
+> GitHub 默认的 `GITHUB_TOKEN` 不能替仓库首次创建 Pages 站点（会报 `Resource not accessible by integration`），所以要先在设置里手动打开。项目的工作流已经去掉了自动创建 Pages 的尝试，启用后每次 push 都会正常构建并部署。
 
-1. 打开仓库的 **Settings → Pages**；
-2. 在 **Build and deployment → Source** 选择 **GitHub Actions**；
-3. 回到 **Actions**，点开最近一次运行，点 **Re-run all jobs**。
+设置完成后，打开仓库的 **Actions** 标签，会看到 `Deploy to GitHub Pages` 正在运行。第一次大约需要 1–3 分钟。如果推送发生在启用 Pages 之前、导致第一次运行失败，点开这次运行，点 **Re-run all jobs** 即可。
+
+这个仓库（`Haoduoyu121/bear-bear-christmas`）的 Pages 已经启用，之后只要 push 就会自动发布。
 
 ### 第 4 步：获取链接
 

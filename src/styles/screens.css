@@ -17,6 +17,7 @@
     calc(var(--safe-left) + 14px);
   overflow-y: auto;
   overflow-x: hidden;
+  overflow-x: clip;
   background:
     radial-gradient(ellipse at 50% 34%, rgba(79, 119, 86, 0.42) 0%, transparent 48%),
     radial-gradient(circle at 18% 82%, rgba(99, 63, 45, 0.32) 0%, transparent 36%),
@@ -82,9 +83,18 @@
   animation: lampFlicker 3.6s ease-in-out infinite alternate;
 }
 
+.splash-decor-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  overflow: clip;
+  pointer-events: none;
+}
+
 .splash-decor {
   position: absolute;
-  z-index: 3;
+  z-index: 0;
   pointer-events: none;
   user-select: none;
   filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.35));
@@ -688,6 +698,7 @@
   height: 100dvh;
   min-height: 100dvh;
   overflow: hidden;
+  overflow: clip;
   color: var(--cream-white);
   background:
     radial-gradient(ellipse at 50% 42%, #1e3b2b 0%, #0c1c14 68%, #07120c 100%);
@@ -1093,6 +1104,7 @@
   min-height: 100dvh;
   overflow-y: auto;
   overflow-x: hidden;
+  overflow-x: clip;
   background:
     radial-gradient(ellipse at 50% 18%, rgba(73, 111, 82, 0.25), transparent 45%),
     #0e2016;
@@ -2252,8 +2264,17 @@
   height: 100dvh;
   min-height: 100dvh;
   overflow: hidden;
+  overflow: clip;
   color: var(--cream-white);
   background: #08150e;
+}
+
+.final-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .final-bg-town {
@@ -3545,6 +3566,7 @@
   min-height: 100dvh;
   overflow-y: auto;
   overflow-x: hidden;
+  overflow-x: clip;
   color: var(--cream-white);
   background-color: #13261b;
   background-image:

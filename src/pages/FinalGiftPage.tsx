@@ -310,11 +310,12 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
         envelopeOpening ? 'is-envelope-opening' : ''
       }`}
     >
-      <div
-        className="final-bg-town"
-        aria-hidden="true"
-        style={{ backgroundImage: `url("${ASSETS.backgrounds.town}")` }}
-      />
+      <div className="final-backdrop" aria-hidden="true">
+        <div
+          className="final-bg-town"
+          style={{ backgroundImage: `url("${ASSETS.backgrounds.town}")` }}
+        />
+      </div>
       <div className="final-glow" aria-hidden="true" />
       <div
         className="final-art"

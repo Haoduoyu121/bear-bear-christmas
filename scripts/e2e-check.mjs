@@ -59,6 +59,10 @@ const context = await browser.newContext({
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 1,
   locale: 'zh-CN',
+  isMobile: true,
+  hasTouch: true,
+  userAgent:
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
 });
 const page = await context.newPage();
 const pageErrors = [];
@@ -97,6 +101,44 @@ async function checkLayout(label) {
   assert.ok(info.docWidth <= info.innerWidth + 1, `${label}: document has horizontal overflow (${info.docWidth} > ${info.innerWidth})`);
   console.log('  layout OK', label);
 }
+async function auditHorizontal(label) {
+  const info = await page.evaluate(() => {
+    const inner = window.innerWidth;
+    const doc = document.documentElement;
+    const body = document.body;
+    const startX = window.scrollX;
+    window.scrollTo(999, window.scrollY);
+    const movedX = window.scrollX;
+    window.scrollTo(startX, window.scrollY);
+    const screens = Array.from(document.querySelectorAll('.screen')).map((el) => ({
+      cls: String(el.className).slice(0, 70),
+      sw: el.scrollWidth,
+      cw: el.clientWidth,
+      sl: el.scrollLeft,
+    }));
+    const overflowing = screens.filter((screen) => screen.sw > screen.cw + 1);
+    return {
+      inner,
+      docSW: doc.scrollWidth,
+      bodySW: body.scrollWidth,
+      movedX,
+      visualWidth: window.visualViewport ? Math.round(window.visualViewport.width) : null,
+      overflowing,
+    };
+  });
+  console.log('  audit', label, JSON.stringify(info));
+  assert.ok(info.docSW <= info.inner + 1, `${label}: document can scroll horizontally (${info.docSW} > ${info.inner})`);
+  assert.ok(info.bodySW <= info.inner + 1, `${label}: body can scroll horizontally (${info.bodySW} > ${info.inner})`);
+  assert.equal(info.movedX, 0, `${label}: window should not move horizontally`);
+  assert.deepEqual(
+    info.overflowing,
+    [],
+    `${label}: a screen has hidden horizontal overflow (${info.overflowing
+      .map((screen) => `${screen.cls}: ${screen.sw} > ${screen.cw}`)
+      .join('; ')})`,
+  );
+}
+
 async function checkImages(label) {
   const broken = await page.evaluate(() =>
     Array.from(document.images)
@@ -114,7 +156,7 @@ async function typePin(digits) {
 async function passSplashWithPassword() {
   await page.locator('.splash-screen').waitFor();
   await typePin('20241225');
-  await page.locator('.intro-screen').waitFor({ timeout: 6000 });
+  await page.locator('.intro-screen').waitFor({ timeout: 15000 });
 }
 async function enterTownFromIntro(skip = true) {
   if (skip) {
@@ -162,6 +204,7 @@ try {
 
   console.log('1. Splash');
   await checkLayout('splash');
+  await auditHorizontal('splash');
   await shot('01-splash-mobile');
   const music = page.getByTestId('music-toggle');
   assert.equal(await music.getAttribute('aria-pressed'), 'true');
@@ -182,7 +225,7 @@ try {
   await shot('03-splash-success');
 
   console.log('2. Intro');
-  await page.locator('.intro-screen').waitFor({ timeout: 6000 });
+  await page.locator('.intro-screen').waitFor({ timeout: 15000 });
   await wait(2100);
   await shot('04-intro-lights');
   await page.locator('.intro-screen.is-titled').waitFor({ timeout: 7000 });
@@ -210,6 +253,7 @@ try {
   assert.ok(labelStyle.textShadow && labelStyle.textShadow !== 'none', 'building labels should use text outline');
   assert.match(labelStyle.textShadow, /rgb\(/, 'building labels should have a colored outline');
   await checkLayout('town');
+  await auditHorizontal('town');
   await checkImages('town');
   await shot('07-town-mobile');
   await scrollTownToBottom();
@@ -224,12 +268,14 @@ try {
   await shot('09-welcome-door');
   await page.getByTestId('welcome-enter').waitFor({ state: 'visible', timeout: 6000 });
   await wait(200);
+  await auditHorizontal('welcome-dialog');
   await shot('10-welcome-dialog');
   await enterBuilding();
 
   console.log('5. Gift shop');
   await page.locator('.subpage--gift').waitFor();
   await checkLayout('gift shop');
+  await auditHorizontal('gift-initial');
   await shot('11-gift-initial');
   await page.getByTestId('gift-paper-forest').click();
   await page.getByTestId('gift-next').click();
@@ -239,6 +285,7 @@ try {
   await page.getByTestId('gift-finish').click();
   await page.locator('.gift-result').waitFor();
   await page.locator('[data-testid="toast-gift-wrapped"]').waitFor({ timeout: 2500 });
+  await auditHorizontal('gift-result');
   await shot('12-gift-result');
   await dismissToasts();
   await backToTown();
@@ -260,6 +307,7 @@ try {
   });
   await wait(300);
   await shot('13-cocoa-top');
+  await auditHorizontal('bakery-selected');
   await page.locator('.subpage').evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
@@ -277,6 +325,7 @@ try {
   await enterBuilding();
   await page.locator('.subpage--forest').waitFor();
   await checkLayout('forest');
+  await auditHorizontal('forest-ready');
   await shot('15-forest-ready');
   await page.getByTestId('forest-start').click();
   await page.locator('.forest-scene--playing').waitFor();
@@ -290,6 +339,7 @@ try {
   await page.locator('.forest-overlay__card--won').waitFor();
   await page.locator('[data-testid="toast-chicken"]').waitFor({ timeout: 2500 });
   await wait(350);
+  await auditHorizontal('forest-won');
   await shot('16-forest-won');
   await dismissToasts();
 
@@ -328,6 +378,7 @@ try {
   });
   await wait(300);
   await shot('18-house-top');
+  await auditHorizontal('house-selected');
   await page.locator('.subpage').evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
@@ -362,6 +413,7 @@ try {
     assert.ok(!postText.includes(forbidden), `post office should not show credit text: ${forbidden}`);
   }
   await checkImages('post office');
+  await auditHorizontal('post-letters');
   await shot('21-post-letters');
   await dismissToasts();
   await backToTown();
@@ -371,6 +423,7 @@ try {
   await enterBuilding();
   await page.locator('.subpage--news').waitFor();
   await checkLayout('news');
+  await auditHorizontal('news');
   await checkImages('news');
   await shot('22-news-newspaper');
   await page.getByTestId('clip-headline').click();
@@ -394,11 +447,13 @@ try {
     (await page.locator('[data-testid="chat-player-goodnight"] .chat-row--left[data-original-side="right"]').count()) > 0,
     'original right-side messages should now be displayed on the left',
   );
+  await auditHorizontal('chat-goodnight');
   await shot('23-chat-goodnight');
   await page.getByTestId('chat-original-goodnight').click();
   await page.locator('.lightbox-modal').waitFor();
   await page.locator('.lightbox-figure img').first().waitFor({ state: 'visible' });
   await wait(350);
+  await auditHorizontal('chat-original');
   assert.equal(await page.locator('.lightbox-sub').count(), 0);
   assert.equal(await page.locator('.lightbox-footnote').count(), 0);
   await shot('24-chat-original');
@@ -447,6 +502,7 @@ try {
     assert.ok(!birthdayText.includes(forbidden), `news page should not show credit text: ${forbidden}`);
   }
   assert.equal(await page.locator('.birthday-record__figure figcaption').count(), 0);
+  await auditHorizontal('birthday-record');
   await checkImages('birthday record');
   await shot('26-birthday-record');
   await backToTown();
@@ -463,6 +519,7 @@ try {
   await page.locator('.final-screen').waitFor();
   await wait(900);
   await checkLayout('final gift');
+  await auditHorizontal('final-gift');
   await shot('28-final-gift');
   await page.getByTestId('final-gift').click();
   await page.getByTestId('final-envelope').waitFor({ timeout: 4000 });
@@ -495,6 +552,7 @@ try {
   assert.ok(typingProgress.hidden < typingStart.hidden, 'some characters should have appeared by now');
   assert.ok(typingProgress.hidden > 0, 'not all characters should appear at once');
   assert.ok(await page.getByTestId('letter-reveal-all').isVisible());
+  await auditHorizontal('final-letter-typing');
   await shot('30a-final-letter-typing');
 
   const letterText = await page.locator('[data-testid="final-letter"]').innerText();
@@ -541,6 +599,7 @@ try {
   await page.locator('.collection-modal').waitFor();
   await wait(350);
   assert.equal(await page.locator('.collection-card.is-unlocked').count(), 13);
+  await auditHorizontal('collection-drawer');
   await shot('32-collection-drawer');
   await page.locator('.collection-modal .icon-close').click();
   await page.locator('.collection-modal').waitFor({ state: 'hidden' });

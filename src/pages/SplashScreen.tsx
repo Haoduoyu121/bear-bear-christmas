@@ -116,24 +116,23 @@ export function SplashScreen({ onUnlocked }: SplashScreenProps) {
         <MusicToggle />
       </div>
 
-      <img
-        className="splash-decor splash-decor--wreath"
-        src={ASSETS.decorations.wreath}
-        alt=""
-        aria-hidden="true"
-      />
-      <img
-        className="splash-decor splash-decor--tree"
-        src={ASSETS.decorations.miniTree}
-        alt=""
-        aria-hidden="true"
-      />
-      <img
-        className="splash-decor splash-decor--bells"
-        src={ASSETS.decorations.bells}
-        alt=""
-        aria-hidden="true"
-      />
+      <div className="splash-decor-layer" aria-hidden="true">
+        <img
+          className="splash-decor splash-decor--wreath"
+          src={ASSETS.decorations.wreath}
+          alt=""
+        />
+        <img
+          className="splash-decor splash-decor--tree"
+          src={ASSETS.decorations.miniTree}
+          alt=""
+        />
+        <img
+          className="splash-decor splash-decor--bells"
+          src={ASSETS.decorations.bells}
+          alt=""
+        />
+      </div>
 
       <section className={`splash-card paper-panel ${status === 'wrong' ? 'is-wrong' : ''}`}>
         <div className="splash-stamp" aria-hidden="true">

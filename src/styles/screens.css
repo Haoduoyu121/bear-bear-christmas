@@ -3197,6 +3197,7 @@
 
 /* 打字机：每个字块出现前只是变透明（保留版式占位），轮到它时轻轻跳出来 */
 .typed-char {
+  position: relative;
   display: inline-block;
   white-space: pre;
   opacity: 0;
@@ -3206,6 +3207,32 @@
 
 .typed-char.is-shown {
   animation: letterCharIn 0.19s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+/* 临时打错的字：偏红并带一点像校对的波浪线，删掉后会重新打上正确的字 */
+.typed-char.is-typo {
+  color: var(--red-deep);
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: rgba(168, 50, 50, 0.5);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.14em;
+}
+
+/* 打字机光标：只占视觉位置，不参与排版，避免正文跳动 */
+.typed-char.is-typing-head::after {
+  content: '';
+  position: absolute;
+  right: -0.17em;
+  bottom: 0.04em;
+  z-index: 1;
+  width: 0.09em;
+  min-width: 1.5px;
+  height: 0.95em;
+  pointer-events: none;
+  background: var(--red-deep);
+  border-radius: 1px;
+  animation: cursorBlink 0.95s steps(2, jump-none) infinite;
 }
 
 /* 正文需要两端对齐：保持字符为行内元素，避免每个字都变成一个独立的“词” */

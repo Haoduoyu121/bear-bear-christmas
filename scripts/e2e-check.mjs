@@ -651,9 +651,34 @@ try {
   console.log('  letter typing progress:', JSON.stringify(typingProgress));
   assert.ok(typingProgress.hidden < typingStart.hidden, 'some characters should have appeared by now');
   assert.ok(typingProgress.hidden > 0, 'not all characters should appear at once');
+  assert.equal(
+    await page.locator('.typed-char.is-typing-head').count(),
+    1,
+    'the letter should have exactly one blinking typewriter caret while typing',
+  );
   assert.ok(await page.getByTestId('letter-reveal-all').isVisible());
   await auditHorizontal('final-letter-typing');
   await shot('30a-final-letter-typing');
+
+  // 打字机偶尔会打错一个字，然后删掉重新打对
+  const typoLocator = page.locator('.typed-char.is-typo');
+  await typoLocator.waitFor({ state: 'visible', timeout: 6000 });
+  const typoInfo = await typoLocator.evaluate((el) => ({
+    text: el.textContent,
+    tokenIndex: el.getAttribute('data-token-index'),
+  }));
+  console.log('  letter typo:', JSON.stringify(typoInfo));
+  assert.equal(typoInfo.text, '侯', 'the first deliberate typo should be 侯 instead of 候');
+  await shot('30b-final-letter-typo');
+  await typoLocator.waitFor({ state: 'detached', timeout: 3000 });
+  await page.waitForFunction(
+    ({ index, text }) => {
+      const el = document.querySelector(`.typed-char[data-token-index="${index}"]`);
+      return !!el && el.classList.contains('is-shown') && el.textContent === text;
+    },
+    { index: typoInfo.tokenIndex, text: '候' },
+    { timeout: 3000 },
+  );
 
   const letterText = await page.locator('[data-testid="final-letter"]').innerText();
   assert.match(letterText, /To好朋熊/);

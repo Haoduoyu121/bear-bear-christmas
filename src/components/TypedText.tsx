@@ -55,12 +55,23 @@ export function tokenizeForTypewriter(text: string): string[] {
   return tokens;
 }
 
+export interface TypewriterTypo {
+  /** 这个字块在整封信里的全局序号 */
+  index: number;
+  /** 临时打错的字 */
+  char: string;
+}
+
 interface TypedTextProps {
   tokens: string[];
   /** 这一段从整封信的第几个字块开始 */
   startToken: number;
   /** 整封信当前已经显示到第几个字块 */
   visibleTokens: number;
+  /** 是否正在打字：用来给最后一个显示的字符画出闪烁光标 */
+  typing?: boolean;
+  /** 当前打错、马上要删掉重打的那个字 */
+  typo?: TypewriterTypo | null;
 }
 
 /**
@@ -68,14 +79,29 @@ interface TypedTextProps {
  * 还没显示的字块也留在 DOM 里（占住原来的排版位置），
  * 所以文字打出来时整封信不会上下跳动。
  */
-export function TypedText({ tokens, startToken, visibleTokens }: TypedTextProps) {
+export function TypedText({
+  tokens,
+  startToken,
+  visibleTokens,
+  typing = false,
+  typo = null,
+}: TypedTextProps) {
   return (
     <>
       {tokens.map((token, index) => {
-        const shown = startToken + index < visibleTokens;
+        const globalIndex = startToken + index;
+        const shown = globalIndex < visibleTokens;
+        const isTypo = shown && typo?.index === globalIndex;
+        const isTypingHead = typing && shown && globalIndex === visibleTokens - 1;
         return (
-          <span key={index} className={`typed-char ${shown ? 'is-shown' : ''}`}>
-            {token}
+          <span
+            key={index}
+            data-token-index={globalIndex}
+            className={`typed-char ${shown ? 'is-shown' : ''} ${isTypo ? 'is-typo' : ''} ${
+              isTypingHead ? 'is-typing-head' : ''
+            }`}
+          >
+            {isTypo ? typo.char : token}
           </span>
         );
       })}

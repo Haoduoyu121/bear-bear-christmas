@@ -9,6 +9,7 @@ import {
   TYPE_STEP_MS,
   TypedText,
   tokenizeForTypewriter,
+  type TypewriterTypo,
 } from '../components/TypedText';
 import { FINAL_DATES, LETTER } from '../data/letter';
 import { useGame } from '../game/GameContext';
@@ -29,10 +30,12 @@ const LETTER_HELLO = '早安，午安，晚安。';
  */
 function buildLetterTypeTimeline() {
   let cursor = 0;
+  const allTokens: string[] = [];
   const segment = (text: string) => {
     const tokens = tokenizeForTypewriter(text);
     const startToken = cursor;
     cursor += tokens.length;
+    allTokens.push(...tokens);
     return { tokens, startToken };
   };
 
@@ -47,11 +50,126 @@ function buildLetterTypeTimeline() {
       date: line.date ? segment(line.date) : null,
       text: segment(line.text),
     })),
+    allTokens,
     totalTokens: cursor,
   };
 }
 
+interface LetterTypeFrame {
+  /** 到这一帧为止，信里一共有多少个字块可见 */
+  visibleTokens: number;
+  /** 当前正在打错、等待删除的字块 */
+  typo: TypewriterTypo | null;
+  /** 这一帧停留多久后进入下一帧 */
+  delayAfter: number;
+}
+
+type LetterTypeSegment = ReturnType<typeof buildLetterTypeTimeline>['to'];
+
+const TYPE_SENTENCE_PAUSE_MS = 160;
+const TYPE_PARAGRAPH_PAUSE_MS = 200;
+const TYPE_TYPO_HOLD_MS = 420;
+const TYPE_BACKSPACE_GAP_MS = 300;
+const TYPE_FINAL_HOLD_MS = 700;
+
+function findPhraseStartToken(tokens: string[], phrase: string): number {
+  const phraseChars = Array.from(phrase);
+  for (let index = 0; index <= tokens.length - phraseChars.length; index += 1) {
+    let matches = true;
+    for (let offset = 0; offset < phraseChars.length; offset += 1) {
+      if (tokens[index + offset] !== phraseChars[offset]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) return index;
+  }
+  return -1;
+}
+
+function buildLetterTypeFrames(
+  timeline: ReturnType<typeof buildLetterTypeTimeline>,
+): LetterTypeFrame[] {
+  const typoIndexes = new Map<number, string>();
+
+  // 只给信里几个具体的字安排“打错 → 删掉 → 重打”。
+  // 错字只是打字过程中的临时帧，最终正文始终是 LETTER 里的原文。
+  const addTypo = (segment: LetterTypeSegment | null, phrase: string, wrongChar: string) => {
+    if (!segment) return;
+    const start = findPhraseStartToken(segment.tokens, phrase);
+    if (start < 0) return;
+    const targetIndex = segment.startToken + start + Array.from(phrase).length - 1;
+    typoIndexes.set(targetIndex, wrongChar);
+  };
+
+  addTypo(timeline.paragraphs[0], '什么时候', '侯');
+  addTypo(timeline.paragraphs[2], '工科生', '声');
+  addTypo(timeline.paragraphs[4], '银装素裹', '果');
+  addTypo(timeline.paragraphs[5], '毛茸茸', '绒');
+  addTypo(timeline.paragraphs[7], '又是一年圣诞', '蛋');
+
+  const segmentEnds = new Set<number>();
+  const markSegmentEnd = (segment: LetterTypeSegment | null) => {
+    if (segment && segment.tokens.length > 0) {
+      segmentEnds.add(segment.startToken + segment.tokens.length - 1);
+    }
+  };
+  markSegmentEnd(timeline.to);
+  markSegmentEnd(timeline.hello);
+  timeline.paragraphs.forEach(markSegmentEnd);
+  markSegmentEnd(timeline.wish);
+  markSegmentEnd(timeline.anniversary);
+  markSegmentEnd(timeline.signature);
+  timeline.finalLines.forEach((line) => {
+    markSegmentEnd(line.date);
+    markSegmentEnd(line.text);
+  });
+
+  const delayForToken = (index: number) => {
+    const token = timeline.allTokens[index];
+    let delay = TYPE_STEP_MS;
+    const lastChar = token[token.length - 1];
+    if ('。！？'.includes(lastChar)) delay += TYPE_SENTENCE_PAUSE_MS;
+    if (segmentEnds.has(index)) delay += TYPE_PARAGRAPH_PAUSE_MS;
+    return delay;
+  };
+
+  const frames: LetterTypeFrame[] = [
+    { visibleTokens: 0, typo: null, delayAfter: TYPE_BASE_DELAY_MS },
+  ];
+
+  for (let index = 0; index < timeline.totalTokens; index += 1) {
+    const wrongChar = typoIndexes.get(index);
+    if (wrongChar) {
+      // 先打错，停一下；再删掉，留一个回车空白；最后重新打对。
+      frames.push({
+        visibleTokens: index + 1,
+        typo: { index, char: wrongChar },
+        delayAfter: TYPE_TYPO_HOLD_MS,
+      });
+      frames.push({
+        visibleTokens: index,
+        typo: null,
+        delayAfter: TYPE_BACKSPACE_GAP_MS,
+      });
+    }
+    frames.push({
+      visibleTokens: index + 1,
+      typo: null,
+      delayAfter: delayForToken(index),
+    });
+  }
+
+  const lastFrame = frames[frames.length - 1];
+  if (lastFrame) {
+    lastFrame.delayAfter = Math.max(lastFrame.delayAfter, TYPE_FINAL_HOLD_MS);
+  }
+
+  return frames;
+}
+
 const LETTER_TYPE_TIMELINE = buildLetterTypeTimeline();
+const LETTER_TYPE_FRAMES = buildLetterTypeFrames(LETTER_TYPE_TIMELINE);
 
 /**
  * 最终页：小镇变暗 → 树与两只熊 → 双人礼物盒 → 信封 → 真实信件。
@@ -65,7 +183,7 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
   const [envelopeOpening, setEnvelopeOpening] = useState(false);
   const [busy, setBusy] = useState(false);
   const [revealLetter, setRevealLetter] = useState(false);
-  const [typedTokens, setTypedTokens] = useState(0);
+  const [frameIndex, setFrameIndex] = useState(0);
   const timerRef = useRef<number | null>(null);
   const letterScrollRef = useRef<HTMLDivElement>(null);
 
@@ -81,29 +199,32 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
     letterScrollRef.current?.scrollTo({ top: 0 });
   }, [stage]);
 
-  // 打字机：每 16ms 多显出一个字块。先等信纸展开一小会儿，再开始打字。
+  const activeFrame = LETTER_TYPE_FRAMES[Math.min(frameIndex, LETTER_TYPE_FRAMES.length - 1)];
+  const typedTokens = revealLetter ? LETTER_TYPE_TIMELINE.totalTokens : activeFrame.visibleTokens;
+  const activeTypo = revealLetter ? null : activeFrame.typo;
+
+  // 打字机：按预先生成的帧逐字推进。
+  // 普通帧每 16ms 一个字；句号 / 段尾会稍微停顿；
+  // 打错字的帧会先显示错字，停一下，再删掉、重新打对。
   useEffect(() => {
     if (stage !== 'letter' || revealLetter) return;
 
-    let intervalId: number | undefined;
-    const startTimer = window.setTimeout(() => {
-      intervalId = window.setInterval(() => {
-        setTypedTokens((current) => Math.min(current + 1, LETTER_TYPE_TIMELINE.totalTokens));
-      }, TYPE_STEP_MS);
-    }, TYPE_BASE_DELAY_MS);
-
-    return () => {
-      window.clearTimeout(startTimer);
-      if (intervalId) window.clearInterval(intervalId);
-    };
-  }, [stage, revealLetter]);
-
-  // 全部字块都打完之后，自动收掉“显示全文”按钮并定格全文。
-  useEffect(() => {
-    if (stage === 'letter' && typedTokens >= LETTER_TYPE_TIMELINE.totalTokens) {
+    const frame = LETTER_TYPE_FRAMES[frameIndex];
+    if (!frame) {
       setRevealLetter(true);
+      return;
     }
-  }, [stage, typedTokens]);
+
+    const timer = window.setTimeout(() => {
+      if (frameIndex >= LETTER_TYPE_FRAMES.length - 1) {
+        setRevealLetter(true);
+      } else {
+        setFrameIndex((current) => current + 1);
+      }
+    }, frame.delayAfter);
+
+    return () => window.clearTimeout(timer);
+  }, [stage, revealLetter, frameIndex]);
 
   const openGift = () => {
     if (busy || stage !== 'gift') return;
@@ -128,7 +249,7 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
         setEnvelopeOpening(false);
         setBusy(false);
         // 每次拆开信封都重新开始打字机效果；减少动态效果时直接显示全文。
-        setTypedTokens(0);
+        setFrameIndex(0);
         setRevealLetter(reducedMotion);
         setStage('letter');
         markFinalLetterOpened();
@@ -142,7 +263,6 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
   };
 
   const revealWholeLetter = () => {
-    setTypedTokens(LETTER_TYPE_TIMELINE.totalTokens);
     setRevealLetter(true);
   };
 
@@ -193,6 +313,8 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
                   tokens={LETTER_TYPE_TIMELINE.to.tokens}
                   startToken={LETTER_TYPE_TIMELINE.to.startToken}
                   visibleTokens={typedTokens}
+                  typing={!revealLetter}
+                  typo={activeTypo}
                 />
               </p>
               <p className="letter-hello">
@@ -200,6 +322,8 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
                   tokens={LETTER_TYPE_TIMELINE.hello.tokens}
                   startToken={LETTER_TYPE_TIMELINE.hello.startToken}
                   visibleTokens={typedTokens}
+                  typing={!revealLetter}
+                  typo={activeTypo}
                 />
               </p>
 
@@ -209,6 +333,8 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
                     tokens={LETTER_TYPE_TIMELINE.paragraphs[index].tokens}
                     startToken={LETTER_TYPE_TIMELINE.paragraphs[index].startToken}
                     visibleTokens={typedTokens}
+                    typing={!revealLetter}
+                    typo={activeTypo}
                   />
                 </p>
               ))}
@@ -219,6 +345,8 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
                     tokens={LETTER_TYPE_TIMELINE.wish.tokens}
                     startToken={LETTER_TYPE_TIMELINE.wish.startToken}
                     visibleTokens={typedTokens}
+                    typing={!revealLetter}
+                    typo={activeTypo}
                   />
                 </p>
                 <p>
@@ -226,6 +354,8 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
                     tokens={LETTER_TYPE_TIMELINE.anniversary.tokens}
                     startToken={LETTER_TYPE_TIMELINE.anniversary.startToken}
                     visibleTokens={typedTokens}
+                    typing={!revealLetter}
+                    typo={activeTypo}
                   />
                 </p>
                 <p className="letter-signature">
@@ -233,6 +363,8 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
                     tokens={LETTER_TYPE_TIMELINE.signature.tokens}
                     startToken={LETTER_TYPE_TIMELINE.signature.startToken}
                     visibleTokens={typedTokens}
+                    typing={!revealLetter}
+                    typo={activeTypo}
                   />
                 </p>
               </div>
@@ -251,6 +383,8 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
                             tokens={typedLine.date.tokens}
                             startToken={typedLine.date.startToken}
                             visibleTokens={typedTokens}
+                            typing={!revealLetter}
+                            typo={activeTypo}
                           />
                         </time>
                       )}
@@ -259,6 +393,8 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
                           tokens={typedLine.text.tokens}
                           startToken={typedLine.text.startToken}
                           visibleTokens={typedTokens}
+                          typing={!revealLetter}
+                          typo={activeTypo}
                         />
                       </span>
                     </p>

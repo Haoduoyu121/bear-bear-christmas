@@ -1,64 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { ASSETS } from '../assets/assetConfig';
 import { PageHero, SubpageLayout } from '../components/SubpageLayout';
 import { BUILDING_MAP } from '../data/buildings';
 import { useGame } from '../game/GameContext';
+import {
+  MEMORY_PAIR_COUNT,
+  chooseChickenIndex,
+  createInitialMemoryState,
+  getMemoryMessage,
+  memoryReducer,
+} from '../game/memoryGame';
 
-type GameStatus = 'ready' | 'playing' | 'won' | 'lost';
-
-type PropKind = 'chicken' | 'gingerbread' | 'wreath' | 'bells' | 'hat' | 'bear';
-
-interface ForestProp {
-  kind: PropKind;
-  image: string;
-  alt: string;
-  isChicken: boolean;
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, milliseconds);
+  });
 }
 
-const DECOYS: Omit<ForestProp, 'isChicken'>[] = [
-  { kind: 'gingerbread', image: ASSETS.decorations.gingerbread, alt: '姜饼人' },
-  { kind: 'wreath', image: ASSETS.decorations.wreath, alt: '圣诞花环' },
-  { kind: 'bells', image: ASSETS.decorations.bells, alt: '圣诞铃' },
-  { kind: 'hat', image: ASSETS.decorations.santaHat, alt: '圣诞帽' },
-  { kind: 'bear', image: ASSETS.decorations.whiteBearSanta, alt: '圣诞小白熊' },
-];
+const PLAYER_REVEAL_DELAY = 850;
+const CHICKEN_THINK_DELAY = 780;
+const CARD_REVEAL_DELAY = 640;
+const PAIR_CHECK_DELAY = 820;
 
-const CHICKEN: ForestProp = {
-  kind: 'chicken',
-  image: ASSETS.decorations.chickenSanta,
-  alt: '圣诞鼻孔鸡',
-  isChicken: true,
-};
-
-const GAME_SECONDS = 20;
-const PENALTY_SECONDS = 2;
-
-/** 六个可能藏着东西的位置（3 列 × 2 行，稍微错开，避免像六宫格）。 */
-const SPOTS = [
-  { left: 5, top: 7, rotate: -4, scale: 0.94 },
-  { left: 35, top: 5, rotate: 3, scale: 1.0 },
-  { left: 65, top: 8, rotate: 5, scale: 0.9 },
-  { left: 9, top: 47, rotate: 4, scale: 0.96 },
-  { left: 39, top: 45, rotate: -3, scale: 0.88 },
-  { left: 66, top: 48, rotate: 2, scale: 1.0 },
-];
-
-function shuffle<T>(items: T[]): T[] {
-  const copy = [...items];
-  for (let index = copy.length - 1; index > 0; index -= 1) {
-    const swap = Math.floor(Math.random() * (index + 1));
-    [copy[index], copy[swap]] = [copy[swap], copy[index]];
-  }
-  return copy;
-}
-
-function buildRound(): ForestProp[] {
-  const props = shuffle(DECOYS).map((item) => ({ ...item, isChicken: false }));
-  const target = Math.floor(Math.random() * (props.length + 1));
-  props.splice(target, 0, CHICKEN);
-  return props;
-}
-
+/**
+ * 鼻孔鸡森林入口 · 和鼻孔鸡玩记忆翻牌。
+ *
+ * 规则：16 张牌、8 对图案。玩家先翻两张；
+ * 翻对了可以继续翻，翻错了才轮到鼻孔鸡；鼻孔鸡翻对了也会继续。
+ * 鼻孔鸡会记住它见过的牌，但“鸡脑”偶尔会忘，所以玩家有反超的机会。
+ */
 export function ChickenForestPage({
   onBack,
   onOpenCollection,
@@ -68,78 +38,156 @@ export function ChickenForestPage({
 }) {
   const { collect } = useGame();
   const building = BUILDING_MAP['chicken-forest'];
-  const [status, setStatus] = useState<GameStatus>('ready');
-  const [round, setRound] = useState(0);
-  const [items, setItems] = useState<ForestProp[]>(() => buildRound());
-  const [remaining, setRemaining] = useState(GAME_SECONDS);
-  const [wrongSpot, setWrongSpot] = useState<number | null>(null);
-  const [message, setMessage] = useState('');
-  const wrongTimerRef = useRef<number | null>(null);
-  const messageTimerRef = useRef<number | null>(null);
+  const [state, dispatch] = useReducer(memoryReducer, undefined, () => createInitialMemoryState());
+  const [busy, setBusy] = useState(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const playerTimerRef = useRef<number | null>(null);
   const resultTitleRef = useRef<HTMLHeadingElement>(null);
 
-  const clearAuxTimers = useCallback(() => {
-    if (wrongTimerRef.current) window.clearTimeout(wrongTimerRef.current);
-    if (messageTimerRef.current) window.clearTimeout(messageTimerRef.current);
-  }, []);
+  const isPlaying = state.status === 'playing';
+  const isFinished = state.status === 'finished';
+  const playerTurn = isPlaying && state.turn === 'player';
+  const matchedPairs = state.scores.player + state.scores.chicken;
+  const message = getMemoryMessage(state, busy);
 
-  useEffect(() => clearAuxTimers, [clearAuxTimers]);
+  // 离开页面时清掉玩家这一回合的结算计时器
+  useEffect(
+    () => () => {
+      if (playerTimerRef.current) window.clearTimeout(playerTimerRef.current);
+    },
+    [],
+  );
 
-  // 计时器：每 100ms 减少一点，让圆环 / 进度条更顺滑
+  // 无论输赢，只要完整玩完一局，就收下这枚纪念
   useEffect(() => {
-    if (status !== 'playing') return;
-    const timer = window.setInterval(() => {
-      setRemaining((current) => Math.max(0, Number((current - 0.1).toFixed(1))));
-    }, 100);
-    return () => window.clearInterval(timer);
-  }, [status]);
-
-  // 时间到 = 失败
-  useEffect(() => {
-    if (status === 'playing' && remaining <= 0) {
-      setStatus('lost');
-      setMessage('');
-    }
-  }, [remaining, status]);
+    if (state.status === 'finished') collect('chicken');
+  }, [state.status, collect]);
 
   // 结果出现后，把焦点移到结果标题上，方便键盘 / 读屏用户
   useEffect(() => {
-    if (status !== 'won' && status !== 'lost') return;
-    const timer = window.setTimeout(() => resultTitleRef.current?.focus({ preventScroll: true }), 160);
+    if (!isFinished) return;
+    const timer = window.setTimeout(() => {
+      resultTitleRef.current?.focus({ preventScroll: true });
+    }, 220);
     return () => window.clearTimeout(timer);
-  }, [status]);
+  }, [isFinished]);
+
+  // 鼻孔鸡的回合：想一会儿 → 翻第一张 → 翻第二张 → 结算。
+  // 它翻对时状态里的 turn 仍然是 chicken，turnNonce 会增加，于是这里自动再走一轮。
+  useEffect(() => {
+    if (state.status !== 'playing' || state.turn !== 'chicken') return;
+
+    let cancelled = false;
+    setBusy(true);
+
+    const run = async () => {
+      await sleep(CHICKEN_THINK_DELAY);
+      if (cancelled) return;
+
+      const first = chooseChickenIndex(stateRef.current, null);
+      if (first < 0) {
+        setBusy(false);
+        return;
+      }
+      dispatch({ type: 'REVEAL', index: first });
+
+      await sleep(CARD_REVEAL_DELAY);
+      if (cancelled) return;
+
+      const second = chooseChickenIndex(stateRef.current, first);
+      if (second < 0) {
+        setBusy(false);
+        return;
+      }
+      dispatch({ type: 'REVEAL', index: second });
+
+      await sleep(PAIR_CHECK_DELAY);
+      if (cancelled) return;
+
+      dispatch({ type: 'RESOLVE' });
+      setBusy(false);
+    };
+
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [state.status, state.turn, state.turnNonce]);
 
   const startGame = () => {
-    clearAuxTimers();
-    setItems(buildRound());
-    setRemaining(GAME_SECONDS);
-    setWrongSpot(null);
-    setMessage('');
-    setRound((current) => current + 1);
-    setStatus('playing');
+    if (playerTimerRef.current) {
+      window.clearTimeout(playerTimerRef.current);
+      playerTimerRef.current = null;
+    }
+    setBusy(false);
+    dispatch({ type: 'START' });
   };
 
-  const handleSpotClick = (index: number) => {
-    if (status !== 'playing') return;
-    if (items[index]?.isChicken) {
-      setStatus('won');
-      setMessage('');
-      collect('chicken');
+  const handleCardClick = (index: number) => {
+    if (!playerTurn || busy) return;
+    if (state.matchedBy[index] !== null || state.flipped.includes(index)) return;
+
+    if (state.flipped.length === 0) {
+      dispatch({ type: 'REVEAL', index });
       return;
     }
 
-    setWrongSpot(index);
-    setRemaining((current) => Math.max(0, Number((current - PENALTY_SECONDS).toFixed(1))));
-    setMessage(`不是这只。再找找看——时间少了 ${PENALTY_SECONDS} 秒。`);
-    if (wrongTimerRef.current) window.clearTimeout(wrongTimerRef.current);
-    if (messageTimerRef.current) window.clearTimeout(messageTimerRef.current);
-    wrongTimerRef.current = window.setTimeout(() => setWrongSpot(null), 460);
-    messageTimerRef.current = window.setTimeout(() => setMessage(''), 1700);
+    if (state.flipped.length === 1) {
+      dispatch({ type: 'REVEAL', index });
+      setBusy(true);
+      if (playerTimerRef.current) window.clearTimeout(playerTimerRef.current);
+      playerTimerRef.current = window.setTimeout(() => {
+        playerTimerRef.current = null;
+        dispatch({ type: 'RESOLVE' });
+        setBusy(false);
+      }, PLAYER_REVEAL_DELAY);
+    }
   };
 
-  const progress = Math.max(0, Math.min(100, (remaining / GAME_SECONDS) * 100));
-  const timeIsShort = status === 'playing' && remaining <= 6;
-  const overlayVisible = status !== 'playing';
+  const playerScoreLabel =
+    state.status === 'ready'
+      ? '准备好了吗'
+      : isFinished
+        ? state.result === 'player'
+          ? '本局赢家'
+          : state.result === 'draw'
+            ? '平局'
+            : '下次再来'
+        : playerTurn
+          ? '你的回合'
+          : '等待中';
+
+  const chickenScoreLabel =
+    state.status === 'ready'
+      ? '牌已经洗好'
+      : isFinished
+        ? state.result === 'chicken'
+          ? '本局赢家'
+          : state.result === 'draw'
+            ? '平局'
+            : '下次再来'
+        : state.turn === 'chicken'
+          ? '正在想…'
+          : '等待中';
+
+  const resultTitle =
+    state.result === 'player'
+      ? '你赢啦！'
+      : state.result === 'draw'
+        ? '打成平手！'
+        : '鼻孔鸡赢了这一局！';
+
+  const resultKicker =
+    state.result === 'player' ? 'YOU WIN' : state.result === 'draw' ? 'IT’S A DRAW' : 'CHICKEN WINS';
+
+  const resultText =
+    state.result === 'player'
+      ? '鼻孔鸡把牌翻得啪啪响，最后还是你记得更牢。'
+      : state.result === 'draw'
+        ? '你和鼻孔鸡一样会记牌，连分数都一模一样。'
+        : '它的记性今天格外好。要不要再来一局，把场子找回来？';
 
   return (
     <SubpageLayout theme="forest" onBack={onBack} onOpenCollection={onOpenCollection} seed={303}>
@@ -152,168 +200,192 @@ export function ChickenForestPage({
           art={building.image}
         />
 
-        <section className="forest-game paper-panel" aria-label="寻找鼻孔鸡小游戏">
-          <div className="forest-hud">
-            <div className={`forest-timer ${timeIsShort ? 'is-short' : ''}`} aria-live="off">
-              <span className="pixel-kicker">TIME LEFT</span>
-              <strong data-testid="forest-timer">{Math.ceil(remaining)}</strong>
-              <small>秒</small>
-            </div>
-            <div className="forest-hud__center">
-              <div className="forest-progress" aria-hidden="true">
-                <span style={{ width: `${progress}%` }} />
+        <section
+          className="memory-game paper-panel"
+          aria-label="和鼻孔鸡玩记忆翻牌"
+          data-testid="memory-game"
+          data-status={state.status}
+          data-turn={state.turn}
+          data-busy={busy ? 'true' : 'false'}
+          aria-busy={busy}
+        >
+          <div className="memory-game__inner">
+            <div className="memory-game__head">
+              <div>
+                <p className="pixel-kicker">MEMORY MATCH</p>
+                <h2>和鼻孔鸡翻牌</h2>
               </div>
-              <p className="forest-message" role="status" aria-live="polite">
-                {message ||
-                  (status === 'playing'
-                    ? '在雪堆和树丛之间找一找。'
-                    : '六样东西藏在森林里，其中只有一只是鼻孔鸡。')}
+              <span className="memory-game__pairs">
+                {matchedPairs} / {MEMORY_PAIR_COUNT} 对
+              </span>
+            </div>
+
+            <div
+              className="memory-scoreboard"
+              aria-label={`当前比分：你 ${state.scores.player} 比 ${state.scores.chicken} 鼻孔鸡`}
+            >
+              <div
+                className={`memory-scorecard memory-scorecard--player ${
+                  playerTurn ? 'is-active' : ''
+                }`}
+                data-testid="memory-player-card"
+              >
+                <img src={ASSETS.characters.jokeIdle} alt="" aria-hidden="true" />
+                <span className="memory-scorecard__name">你</span>
+                <strong data-testid="memory-score-player">{state.scores.player}</strong>
+                <small>{playerScoreLabel}</small>
+              </div>
+
+              <span className="memory-vs" aria-hidden="true">
+                VS
+              </span>
+
+              <div
+                className={`memory-scorecard memory-scorecard--chicken ${
+                  isPlaying && state.turn === 'chicken' ? 'is-active' : ''
+                }`}
+                data-testid="memory-chicken-card"
+              >
+                <img src={ASSETS.decorations.chickenSanta} alt="" aria-hidden="true" />
+                <span className="memory-scorecard__name">鼻孔鸡</span>
+                <strong data-testid="memory-score-chicken">{state.scores.chicken}</strong>
+                <small>{chickenScoreLabel}</small>
+              </div>
+            </div>
+
+            <div className="memory-talk" aria-live="polite">
+              <img
+                className="memory-talk__avatar"
+                src={ASSETS.decorations.chickenSanta}
+                alt=""
+                aria-hidden="true"
+              />
+              <p className="memory-talk__bubble" data-testid="memory-message">
+                {message}
               </p>
             </div>
-            <div className="forest-round">
-              <span className="pixel-kicker">ROUND</span>
-              <strong>{String(Math.max(round, 1)).padStart(2, '0')}</strong>
-            </div>
-          </div>
 
-          <div className={`forest-scene forest-scene--${status}`}>
-            <div className="forest-scene__sky" aria-hidden="true" />
-            <div className="forest-scene__trees" aria-hidden="true">
-              <img src={ASSETS.decorations.miniTree} alt="" />
-              <img src={ASSETS.decorations.miniTree} alt="" />
-              <img src={ASSETS.decorations.miniTree} alt="" />
-              <img src={ASSETS.decorations.miniTree} alt="" />
-            </div>
+            <div className="memory-stage">
+              <div className="memory-board" role="group" aria-label="16 张记忆翻牌">
+                {state.deck.map((card, index) => {
+                  const owner = state.matchedBy[index];
+                  const faceUp = state.flipped.includes(index) || owner !== null;
+                  const disabled = !playerTurn || busy || faceUp;
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      className={`memory-card ${faceUp ? 'is-flipped' : ''} ${
+                        owner ? `is-matched is-${owner}` : ''
+                      }`}
+                      onClick={() => handleCardClick(index)}
+                      disabled={disabled}
+                      aria-label={
+                        owner
+                          ? `已配对：${card.label}`
+                          : faceUp
+                            ? `已翻开：${card.label}`
+                            : '未翻开的牌'
+                      }
+                      data-testid={`memory-card-${index}`}
+                      data-pair-id={card.pairId}
+                      data-owner={owner ?? undefined}
+                      data-face-state={owner ? 'matched' : faceUp ? 'up' : 'down'}
+                    >
+                      <span className="memory-card__inner">
+                        <span
+                          className="memory-card__face memory-card__face--back"
+                          aria-hidden="true"
+                        >
+                          <span>✦</span>
+                        </span>
+                        <span
+                          className="memory-card__face memory-card__face--front"
+                          aria-hidden="true"
+                        >
+                          <img src={card.image} alt="" draggable={false} />
+                          <span className="memory-card__label">{card.label}</span>
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-            <div className="forest-props">
-              {items.map((item, index) => {
-                const spot = SPOTS[index];
-                const isWrong = wrongSpot === index;
-                const isRevealedChicken =
-                  (status === 'won' || status === 'lost') && item.isChicken;
-                return (
-                  <button
-                    key={`${round}-${index}`}
-                    type="button"
-                    className={`forest-spot ${isWrong ? 'is-wrong' : ''} ${
-                      isRevealedChicken ? 'is-target' : ''
-                    }`}
-                    style={{
-                      left: `${spot.left}%`,
-                      top: `${spot.top}%`,
-                      ['--spot-rotate' as string]: `${spot.rotate}deg`,
-                      ['--spot-scale' as string]: spot.scale,
-                    }}
-                    onClick={() => handleSpotClick(index)}
-                    disabled={status !== 'playing'}
-                    aria-label={`检查第 ${index + 1} 个雪堆`}
-                    data-testid={`forest-spot-${index}`}
-                    data-prop={item.kind}
-                  >
-                    <span className="forest-spot__snow" aria-hidden="true" />
-                    <img
-                      className="forest-spot__prop"
-                      src={item.image}
-                      alt=""
-                      draggable={false}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    {status !== 'playing' && item.isChicken && (
-                      <span className="forest-spot__ring" aria-hidden="true" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {overlayVisible && (
-              <div className="forest-overlay">
-                {status === 'ready' && (
-                  <div className="forest-overlay__card">
-                    <p className="pixel-kicker">FIND THE CHICKEN</p>
-                    <h2>森林里藏着谁？</h2>
+              {state.status === 'ready' && (
+                <div className="memory-overlay" data-testid="memory-ready">
+                  <div className="memory-overlay__card">
+                    <p className="pixel-kicker">FIND THE PAIRS</p>
+                    <h2>和鼻孔鸡翻牌</h2>
                     <p>
-                      六样东西躲在雪堆和树丛之间，其中只有一只是鼻孔鸡。
-                      <br />
-                      {GAME_SECONDS} 秒内找到它，点错会少 {PENALTY_SECONDS} 秒。
+                      16 张牌，8 对图案。翻开两张一样的牌，就能得 1 分，并且
+                      <strong>继续翻</strong>；翻错了才轮到鼻孔鸡。谁最后凑的对多，谁就赢。
                     </p>
                     <button
                       type="button"
                       className="px-btn px-btn--primary"
                       onClick={startGame}
-                      data-testid="forest-start"
+                      data-testid="memory-start"
                     >
-                      开始寻找 <span aria-hidden="true">▸</span>
+                      开始翻牌 <span aria-hidden="true">▸</span>
                     </button>
                   </div>
-                )}
+                </div>
+              )}
 
-                {status === 'won' && (
-                  <div className="forest-overlay__card forest-overlay__card--won">
-                    <img
-                      className="forest-result-chicken"
-                      src={ASSETS.decorations.chickenSanta}
-                      alt="被找到的圣诞鼻孔鸡"
-                    />
-                    <p className="pixel-kicker">FOUND YOU</p>
-                    <h2 tabIndex={-1} ref={resultTitleRef}>
-                      找到你了，鼻孔鸡。
+              {isFinished && (
+                <div className="memory-overlay" data-testid="memory-result">
+                  <div className="memory-overlay__card memory-result">
+                    <div className="memory-result__art" aria-hidden="true">
+                      {state.result === 'draw' ? (
+                        <>
+                          <img src={ASSETS.characters.jokeHappy} alt="" />
+                          <img src={ASSETS.decorations.chickenSanta} alt="" />
+                        </>
+                      ) : (
+                        <img
+                          src={
+                            state.result === 'player'
+                              ? ASSETS.characters.jokeHappy
+                              : ASSETS.decorations.chickenSanta
+                          }
+                          alt=""
+                        />
+                      )}
+                    </div>
+                    <p className="pixel-kicker">{resultKicker}</p>
+                    <h2 ref={resultTitleRef} tabIndex={-1} data-testid="memory-result-title">
+                      {resultTitle}
                     </h2>
-                    <p>它从雪堆后面探出头，像在说：被你发现了。</p>
-                    <p className="forest-result__reward">
-                      <span aria-hidden="true">✦</span> 小游戏奖励「捉到鼻孔鸡」已收进纪念册
+                    <p className="memory-result__text">{resultText}</p>
+                    <p className="memory-result__score" data-testid="memory-result-score">
+                      你 <b>{state.scores.player}</b> : <b>{state.scores.chicken}</b> 鼻孔鸡
                     </p>
-                    <div className="forest-overlay__actions">
+                    <div className="gift-result__reward">
+                      <span aria-hidden="true">✦</span> 小游戏奖励「和鼻孔鸡的牌局」已收进纪念册
+                    </div>
+                    <div className="memory-result__actions">
                       <button
                         type="button"
                         className="px-btn px-btn--primary"
                         onClick={startGame}
-                        data-testid="forest-retry"
+                        data-testid="memory-retry"
                       >
-                        再找一次
+                        再玩一局
                       </button>
                       <button type="button" className="px-btn px-btn--ghost" onClick={onBack}>
                         回小镇
                       </button>
                     </div>
                   </div>
-                )}
+                </div>
+              )}
+            </div>
 
-                {status === 'lost' && (
-                  <div className="forest-overlay__card forest-overlay__card--lost">
-                    <img
-                      className="forest-result-bear"
-                      src={ASSETS.characters.jokeCry}
-                      alt="没追到鼻孔鸡、眼泪汪汪的小熊"
-                    />
-                    <p className="pixel-kicker">TIME IS UP</p>
-                    <h2 tabIndex={-1} ref={resultTitleRef} data-testid="forest-fail-text">
-                      你甚至追不上鸡。
-                    </h2>
-                    <p>鼻孔鸡已经躲进更深的树丛里了。要不要再追一次？</p>
-                    <div className="forest-overlay__actions">
-                      <button
-                        type="button"
-                        className="px-btn px-btn--primary"
-                        onClick={startGame}
-                        data-testid="forest-retry"
-                      >
-                        再追一次
-                      </button>
-                      <button type="button" className="px-btn px-btn--ghost" onClick={onBack}>
-                        回小镇
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+            <p className="memory-footnote">
+              翻对继续、翻错换人。鼻孔鸡会记住看过的牌，但它的鸡脑偶尔也会忘——这就是你反超的机会。
+            </p>
           </div>
-
-          <p className="forest-footnote">
-            小提示：鼻孔鸡不会跑，它只是藏得很好。点错雪堆会晃动，并扣掉 {PENALTY_SECONDS} 秒。
-          </p>
         </section>
       </div>
     </SubpageLayout>

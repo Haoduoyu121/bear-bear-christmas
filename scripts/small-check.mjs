@@ -83,6 +83,60 @@ async function run(label, viewport, reducedMotion = 'no-preference') {
     await checkOverflow('town');
     await shot(`${label}-03-town`);
 
+    if (label !== 'reduced') {
+      // 小屏上也验证一遍记忆翻牌：用“永远翻对”的策略快速打完整局（会一直保留回合）
+      await page.getByTestId('building-label-chicken-forest').scrollIntoViewIfNeeded();
+      await page.getByTestId('building-label-chicken-forest').click();
+      await page.locator('[data-testid="welcome-overlay"]').waitFor();
+      await page.getByTestId('welcome-enter').waitFor({ state: 'visible', timeout: 6000 });
+      await page.getByTestId('welcome-enter').click();
+      await page.locator('.subpage--forest').waitFor();
+      await wait(500);
+      await checkOverflow('memory ready');
+      await shot(`${label}-03c-memory-ready`);
+
+      await page.getByTestId('memory-start').click();
+      await page.locator('[data-testid="memory-game"][data-status="playing"]').waitFor();
+      await wait(350);
+      await checkOverflow('memory playing');
+      const memoryPairs = await page.evaluate(() => {
+        const map = {};
+        document.querySelectorAll('.memory-card').forEach((card) => {
+          const pairId = card.getAttribute('data-pair-id');
+          (map[pairId] ??= []).push(
+            Number(card.getAttribute('data-testid').replace('memory-card-', '')),
+          );
+        });
+        return Object.values(map);
+      });
+      for (const [first, second] of memoryPairs) {
+        await page.getByTestId(`memory-card-${first}`).click();
+        await page.getByTestId(`memory-card-${second}`).click();
+        await page.waitForFunction(
+          () => {
+            const game = document.querySelector('[data-testid="memory-game"]');
+            if (!game) return false;
+            if (game.getAttribute('data-status') === 'finished') return true;
+            return (
+              game.getAttribute('data-turn') === 'player' &&
+              game.getAttribute('data-busy') === 'false'
+            );
+          },
+          undefined,
+          { timeout: 10000 },
+        );
+      }
+      await page.getByTestId('memory-result').waitFor({ timeout: 5000 });
+      await wait(450);
+      await checkOverflow('memory result');
+      const titleBox = await page.getByTestId('memory-result-title').boundingBox();
+      assert.ok(titleBox, `${label}: memory result title missing`);
+      await shot(`${label}-03d-memory-result`);
+      await page.getByTestId('back-to-town').click();
+      await page.locator('.town-screen').waitFor();
+      await wait(400);
+    }
+
     // 注入完成态，以最快速度检查最终页在小屏上的布局
     await page.evaluate((state) => localStorage.setItem('bear-bear-christmas:v1', JSON.stringify(state)), FULL_STATE);
     await page.reload({ waitUntil: 'load' });

@@ -325,42 +325,142 @@ try {
   await enterBuilding();
   await page.locator('.subpage--forest').waitFor();
   await checkLayout('forest');
+  assert.equal(await page.getByTestId('memory-game').getAttribute('data-status'), 'ready');
+  assert.equal(await page.locator('.memory-card').count(), 16);
+  assert.equal(
+    await page.locator('.memory-card').evaluateAll((cards) => {
+      const ids = cards.map((card) => card.getAttribute('data-pair-id'));
+      return (
+        ids.length === 16 &&
+        new Set(ids).size === 8 &&
+        ids.every((id) => ids.filter((other) => other === id).length === 2)
+      );
+    }),
+    true,
+    'memory deck should contain 8 pairs',
+  );
+  await checkImages('memory ready');
   await auditHorizontal('forest-ready');
   await shot('15-forest-ready');
-  await page.getByTestId('forest-start').click();
-  await page.locator('.forest-scene--playing').waitFor();
-  await wait(350);
-  const beforeTimer = Number(await page.getByTestId('forest-timer').innerText());
-  await page.locator('.forest-spot:not([data-prop="chicken"])').first().click();
-  await wait(250);
-  const afterTimer = Number(await page.getByTestId('forest-timer').innerText());
-  assert.ok(afterTimer <= beforeTimer - 1, `forest penalty should reduce the timer (${beforeTimer} -> ${afterTimer})`);
-  await page.locator('.forest-spot[data-prop="chicken"]').click();
-  await page.locator('.forest-overlay__card--won').waitFor();
-  await page.locator('[data-testid="toast-chicken"]').waitFor({ timeout: 2500 });
-  await wait(350);
-  await auditHorizontal('forest-won');
-  await shot('16-forest-won');
+
+  await page.getByTestId('memory-start').click();
+  await page.locator('[data-testid="memory-game"][data-status="playing"]').waitFor();
+  await wait(550);
+  await checkImages('memory playing');
+  await auditHorizontal('forest-playing');
+  await shot('15b-forest-playing');
+
+  const getPairMap = () =>
+    page.evaluate(() => {
+      const map = {};
+      document.querySelectorAll('.memory-card').forEach((card) => {
+        const pairId = card.getAttribute('data-pair-id');
+        (map[pairId] ??= []).push({
+          index: Number(card.getAttribute('data-testid').replace('memory-card-', '')),
+          state: card.getAttribute('data-face-state'),
+        });
+      });
+      return map;
+    });
+  const waitForPlayerOrFinish = async () => {
+    await page.waitForFunction(
+      () => {
+        const game = document.querySelector('[data-testid="memory-game"]');
+        if (!game) return false;
+        const status = game.getAttribute('data-status');
+        if (status === 'finished') return true;
+        return (
+          status === 'playing' &&
+          game.getAttribute('data-turn') === 'player' &&
+          game.getAttribute('data-busy') === 'false'
+        );
+      },
+      undefined,
+      { timeout: 30000 },
+    );
+  };
+  const clickCard = async (index) => {
+    await page.getByTestId(`memory-card-${index}`).click();
+  };
+  const playMatchingPair = async (pairId) => {
+    const map = await getPairMap();
+    const cards = map[pairId].filter((card) => card.state !== 'matched');
+    assert.equal(cards.length, 2, `pair ${pairId} should have two unpaired cards`);
+    await clickCard(cards[0].index);
+    await clickCard(cards[1].index);
+    await waitForPlayerOrFinish();
+  };
+
+  await waitForPlayerOrFinish();
+
+  // 第一对由玩家翻对：得 1 分，并且按规则继续保留回合
+  const initialMap = await getPairMap();
+  const firstPairId = Object.keys(initialMap)[0];
+  await playMatchingPair(firstPairId);
+  assert.equal(await page.getByTestId('memory-score-player').innerText(), '1');
+  assert.equal(await page.getByTestId('memory-game').getAttribute('data-turn'), 'player');
+  assert.equal(
+    await page
+      .getByTestId(`memory-card-${initialMap[firstPairId][0].index}`)
+      .getAttribute('data-face-state'),
+    'matched',
+  );
+
+  // 玩家故意翻错两张不同对子：回合交给鼻孔鸡
+  const afterMatchMap = await getPairMap();
+  const unpairedPairIds = Object.keys(afterMatchMap).filter((pairId) =>
+    afterMatchMap[pairId].some((card) => card.state !== 'matched'),
+  );
+  assert.ok(unpairedPairIds.length >= 2, 'at least two pairs should remain for the turn test');
+  const mismatchA = afterMatchMap[unpairedPairIds[0]].find((card) => card.state !== 'matched');
+  const mismatchB = afterMatchMap[unpairedPairIds[1]].find((card) => card.state !== 'matched');
+  await clickCard(mismatchA.index);
+  await clickCard(mismatchB.index);
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="memory-game"]')?.getAttribute('data-turn') === 'chicken',
+    undefined,
+    { timeout: 4000 },
+  );
+  await wait(900);
+  await auditHorizontal('forest-chicken-turn');
+  await shot('16-forest-chicken-turn');
+  await waitForPlayerOrFinish();
+
+  // 鼻孔鸡可能连翻好几轮；如果它清盘了就直接看结果，否则玩家把剩余对子翻完
+  if ((await page.locator('[data-testid="memory-result"]').count()) === 0) {
+    const remainingMap = await getPairMap();
+    for (const pairId of Object.keys(remainingMap)) {
+      if ((await page.locator('[data-testid="memory-result"]').count()) > 0) break;
+      const cards = remainingMap[pairId].filter((card) => card.state !== 'matched');
+      if (cards.length === 2) {
+        await playMatchingPair(pairId);
+      }
+    }
+  }
+
+  await page.getByTestId('memory-result').waitFor({ timeout: 10000 });
+  await page.locator('[data-testid="toast-chicken"]').waitFor({ timeout: 3000 });
+  const playerScore = Number(await page.getByTestId('memory-score-player').innerText());
+  const chickenScore = Number(await page.getByTestId('memory-score-chicken').innerText());
+  assert.equal(playerScore + chickenScore, 8, 'all eight pairs should be matched at the end');
+  assert.ok(playerScore >= 1, 'player should have at least the first pair');
+  const resultTitle = await page.getByTestId('memory-result-title').innerText();
+  assert.ok(
+    ['你赢啦！', '打成平手！', '鼻孔鸡赢了这一局！'].includes(resultTitle),
+    `unexpected memory result title: ${resultTitle}`,
+  );
+  await wait(300);
+  await checkImages('memory result');
+  await auditHorizontal('forest-result');
+  await shot('17-forest-result');
   await dismissToasts();
 
-  // 失败文案：再开一局，用 10 次错误点击快速耗尽 20 秒
-  await page.getByTestId('forest-retry').click();
-  await page.locator('.forest-scene--playing').waitFor();
-  let lost = false;
-  for (let i = 0; i < 12; i += 1) {
-    if (await page.locator('.forest-overlay__card--lost').count()) {
-      lost = true;
-      break;
-    }
-    const wrong = page.locator('.forest-spot:not([data-prop="chicken"])').first();
-    if (await wrong.isEnabled().catch(() => false)) {
-      await wrong.click().catch(() => undefined);
-    }
-    await wait(520);
-  }
-  await page.locator('.forest-overlay__card--lost').waitFor({ timeout: 5000 });
-  assert.equal(await page.getByTestId('forest-fail-text').innerText(), '你甚至追不上鸡。');
-  await shot('17-forest-fail');
+  await page.getByTestId('memory-retry').click();
+  await page.locator('[data-testid="memory-game"][data-status="playing"]').waitFor();
+  await waitForPlayerOrFinish();
+  assert.equal(await page.getByTestId('memory-score-player').innerText(), '0');
+  assert.equal(await page.getByTestId('memory-score-chicken').innerText(), '0');
+  await shot('17b-forest-retry');
   await backToTown();
 
   console.log('8. Bear house');

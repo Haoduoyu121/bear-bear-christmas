@@ -1119,364 +1119,336 @@
 }
 
 /* ==========================================================================
-   3. 鼻孔鸡森林入口 · 寻找小游戏
+   3. 鼻孔鸡森林入口 · 和鼻孔鸡玩记忆翻牌
    ========================================================================== */
 
-.forest-game {
+.memory-game {
   padding: clamp(14px, 3.8vw, 22px);
 }
 
-.forest-hud {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
+.memory-game__inner {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
 }
 
-.forest-timer {
+.memory-game__head {
   display: flex;
-  flex: 0 0 auto;
-  align-items: baseline;
-  gap: 4px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 11px;
+}
+
+.memory-game__head .pixel-kicker {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--christmas-red);
+}
+
+.memory-game__head h2 {
+  margin: 0;
+  font-family: var(--font-cn);
+  font-size: clamp(1.55rem, 4.6vw, 2rem);
+  font-weight: 400;
+  line-height: 1.25;
   color: var(--wood-deep);
 }
 
-.forest-timer .pixel-kicker {
-  margin-right: 2px;
-  font-size: 0.41rem;
-  color: var(--wood-brown);
+.memory-game__pairs {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  line-height: 1.4;
+  color: var(--cream-white);
+  white-space: nowrap;
+  background: var(--forest-green);
+  border: 2px solid var(--wood-deep);
+  border-radius: 2px;
+  box-shadow: 2px 2px 0 rgba(99, 63, 45, 0.18);
 }
 
-.forest-timer strong {
+.memory-scoreboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.memory-scorecard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'avatar name score'
+    'avatar status status';
+  gap: 0 7px;
+  align-items: center;
+  min-width: 0;
+  padding: 8px 10px;
+  background-color: var(--paper);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.42), transparent 70%);
+  border: 2px solid rgba(99, 63, 45, 0.32);
+  border-radius: 2px;
+  box-shadow: 0 2px 0 rgba(99, 63, 45, 0.12);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+.memory-scorecard.is-active {
+  border-color: var(--christmas-red);
+  box-shadow:
+    0 0 0 3px rgba(168, 50, 50, 0.12),
+    0 2px 0 rgba(99, 63, 45, 0.12);
+  transform: translateY(-1px);
+}
+
+.memory-scorecard--chicken.is-active {
+  border-color: var(--gold-deep);
+  box-shadow:
+    0 0 0 3px rgba(142, 107, 54, 0.18),
+    0 2px 0 rgba(99, 63, 45, 0.12);
+}
+
+.memory-scorecard img {
+  grid-area: avatar;
+  width: 36px;
+  height: 36px;
+  padding: 2px;
+  object-fit: contain;
+  background: var(--cream-white);
+  border: 1px solid rgba(99, 63, 45, 0.28);
+  border-radius: 50%;
+}
+
+.memory-scorecard__name {
+  grid-area: name;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.25;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-scorecard--chicken .memory-scorecard__name {
+  font-size: 0.84rem;
+}
+
+.memory-scorecard strong {
+  grid-area: score;
   font-family: var(--font-pixel);
-  font-size: 1.24rem;
+  font-size: 1.08rem;
   font-weight: 400;
   line-height: 1;
   color: var(--christmas-red);
 }
 
-.forest-timer small {
-  font-size: 0.8rem;
+.memory-scorecard--chicken strong {
+  color: var(--wood-brown);
+}
+
+.memory-scorecard small {
+  grid-area: status;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.7rem;
+  line-height: 1.4;
   color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.forest-timer.is-short strong {
-  animation: timerBlink 0.55s steps(2, jump-none) infinite;
+.memory-vs {
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  color: var(--wood-brown);
+  transform: rotate(-4deg);
 }
 
-.forest-hud__center {
+.memory-talk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.memory-talk__avatar {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2));
+}
+
+.memory-talk__bubble {
   flex: 1;
   min-width: 0;
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(99, 63, 45, 0.3);
+  border-radius: 2px;
 }
 
-.forest-progress {
-  height: 11px;
-  padding: 2px;
-  overflow: hidden;
-  background: rgba(99, 63, 45, 0.13);
-  border: 1px solid rgba(99, 63, 45, 0.4);
-}
-
-.forest-progress span {
-  display: block;
-  height: 100%;
-  background: repeating-linear-gradient(90deg, var(--forest-green) 0 7px, var(--sage-green) 7px 11px);
-  transition: width 0.2s linear;
-}
-
-.forest-timer.is-short + .forest-hud__center .forest-progress span {
-  background: repeating-linear-gradient(90deg, var(--christmas-red) 0 7px, #ca5a5a 7px 11px);
-}
-
-.forest-message {
-  min-height: 2.8em;
-  margin-top: 6px;
-  font-size: 0.85rem;
-  line-height: 1.45;
-  color: var(--ink-soft);
-}
-
-.forest-round {
-  flex: 0 0 auto;
-  text-align: right;
-}
-
-.forest-round .pixel-kicker {
-  display: block;
-  font-size: 0.4rem;
-  color: var(--wood-brown);
-}
-
-.forest-round strong {
-  display: block;
-  margin-top: 2px;
-  font-family: var(--font-pixel);
-  font-size: 0.85rem;
-  font-weight: 400;
-  line-height: 1.3;
-  color: var(--wood-brown);
-}
-
-.forest-scene {
+.memory-stage {
   position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 5;
-  max-height: 590px;
+  padding: clamp(7px, 2.2vw, 12px);
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 50% 34%, #4c7558 0%, #2b503a 38%, #143020 70%, #0b1b12 100%);
+    radial-gradient(ellipse at 50% 28%, rgba(255, 226, 154, 0.16), transparent 56%),
+    linear-gradient(160deg, #284a38, #10241a);
   border: 2px solid var(--wood-deep);
   border-radius: 2px;
   box-shadow:
-    inset 0 0 0 4px rgba(8, 22, 14, 0.3),
-    inset 0 0 70px rgba(0, 0, 0, 0.52);
+    inset 0 0 0 3px rgba(242, 214, 144, 0.14),
+    inset 0 0 46px rgba(0, 0, 0, 0.38),
+    0 3px 0 rgba(99, 63, 45, 0.16);
+  perspective: 1000px;
 }
 
-.forest-scene__sky {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  opacity: 0.6;
-  background-image:
-    radial-gradient(circle at 30px 40px, #fff7e6 0 1.5px, transparent 2px),
-    radial-gradient(circle at 110px 90px, #fff7e6 0 1px, transparent 1.5px),
-    radial-gradient(circle at 170px 30px, #fff7e6 0 1.2px, transparent 1.7px);
-  background-size: 200px 160px;
+.memory-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(6px, 1.8vw, 10px);
+  width: 100%;
+  max-width: 390px;
+  margin: 0 auto;
 }
 
-.forest-scene__trees {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.forest-scene__trees img {
-  position: absolute;
-  height: auto;
-  object-fit: contain;
-  opacity: 0.6;
-  filter: brightness(0.62) saturate(0.8) blur(0.6px);
-}
-
-.forest-scene__trees img:nth-child(1) {
-  top: -3%;
-  left: -3%;
-  width: 30%;
-}
-
-.forest-scene__trees img:nth-child(2) {
-  right: -4%;
-  bottom: 28%;
-  width: 28%;
-  transform: scaleX(-1);
-}
-
-.forest-scene__trees img:nth-child(3) {
-  bottom: -6%;
-  left: 4%;
-  width: 34%;
-  opacity: 0.48;
-}
-
-.forest-scene__trees img:nth-child(4) {
-  top: 21%;
-  right: 26%;
-  width: 18%;
-  opacity: 0.36;
-}
-
-.forest-props {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-}
-
-.forest-spot {
-  position: absolute;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  width: 28%;
-  height: 38%;
+.memory-card {
+  position: relative;
+  aspect-ratio: 0.82;
   padding: 0;
   cursor: pointer;
   background: none;
   border: 0;
-  border-radius: 48%;
-  transform: rotate(var(--spot-rotate, 0deg)) scale(var(--spot-scale, 1));
-  transform-origin: center bottom;
-  transition:
-    transform 0.16s ease,
-    filter 0.16s ease;
+  perspective: 620px;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-.forest-spot:disabled {
+.memory-card:disabled {
   cursor: default;
 }
 
-@media (hover: hover) {
-  .forest-spot:not(:disabled):hover {
-    filter: brightness(1.08);
-    transform: rotate(var(--spot-rotate, 0deg)) scale(calc(var(--spot-scale, 1) * 1.045));
-  }
-}
-
-.forest-spot:not(:disabled):active {
-  transform: rotate(var(--spot-rotate, 0deg)) scale(calc(var(--spot-scale, 1) * 0.94));
-}
-
-.forest-spot__snow {
-  position: absolute;
-  bottom: 0;
-  left: 10%;
-  z-index: 0;
-  display: block;
-  width: 80%;
-  height: 23%;
-  background: radial-gradient(ellipse at 50% 35%, #fffaf0 0%, #e5d5c1 62%, rgba(229, 213, 193, 0.28) 100%);
-  border-radius: 50%;
-  box-shadow: 0 5px 9px rgba(0, 0, 0, 0.25);
-}
-
-.forest-spot__prop {
+.memory-card__inner {
   position: relative;
-  z-index: 1;
-  width: 88%;
-  height: 88%;
-  object-fit: contain;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-drag: none;
-  filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.38));
-  transition:
-    transform 0.18s ease,
-    filter 0.18s ease;
-}
-
-.forest-spot[data-prop='chicken'] .forest-spot__prop {
-  width: 74%;
-  height: 80%;
-}
-
-.forest-spot[data-prop='gingerbread'] .forest-spot__prop {
-  width: 80%;
-  height: 86%;
-}
-
-.forest-spot.is-wrong {
-  animation: spotShake 0.42s ease both;
-}
-
-.forest-spot.is-wrong .forest-spot__snow {
-  background: radial-gradient(ellipse at 50% 35%, #ffe9e0 0%, #e8b2a5 65%, rgba(214, 133, 117, 0.25) 100%);
-}
-
-.forest-spot.is-wrong .forest-spot__prop {
-  filter: drop-shadow(0 0 9px rgba(255, 120, 95, 0.85)) drop-shadow(0 5px 4px rgba(0, 0, 0, 0.35));
-}
-
-.forest-spot.is-target .forest-spot__prop {
-  animation:
-    targetBounce 0.75s cubic-bezier(0.2, 1.35, 0.4, 1) both,
-    targetGlow 1.5s ease-in-out infinite alternate;
-}
-
-.forest-spot__ring {
-  position: absolute;
-  bottom: 7%;
-  left: 50%;
-  z-index: 2;
   display: block;
-  width: 80%;
-  aspect-ratio: 1;
-  pointer-events: none;
-  border: 2px dashed var(--gold-bright);
-  border-radius: 50%;
-  transform: translateX(-50%);
-  animation: targetRing 12s linear infinite;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.5s cubic-bezier(0.22, 0.9, 0.35, 1.12);
 }
 
-@keyframes spotShake {
-  0%,
-  100% {
-    transform: rotate(var(--spot-rotate, 0deg)) translateX(0);
-  }
-  20% {
-    transform: rotate(calc(var(--spot-rotate, 0deg) - 4deg)) translateX(-5px);
-  }
-  40% {
-    transform: rotate(calc(var(--spot-rotate, 0deg) + 4deg)) translateX(5px);
-  }
-  60% {
-    transform: rotate(calc(var(--spot-rotate, 0deg) - 2deg)) translateX(-3px);
-  }
-  80% {
-    transform: rotate(calc(var(--spot-rotate, 0deg) + 2deg)) translateX(2px);
-  }
+.memory-card.is-flipped .memory-card__inner {
+  transform: rotateY(180deg);
 }
 
-@keyframes timerBlink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.32;
-  }
-}
-
-@keyframes targetBounce {
-  0% {
-    transform: translateY(0) scale(0.85);
-  }
-  55% {
-    transform: translateY(-15%) scale(1.08);
-  }
-  100% {
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes targetGlow {
-  from {
-    filter: drop-shadow(0 0 8px rgba(255, 224, 150, 0.7)) drop-shadow(0 5px 4px rgba(0, 0, 0, 0.38));
-  }
-  to {
-    filter: drop-shadow(0 0 17px rgba(255, 214, 118, 0.98)) drop-shadow(0 5px 4px rgba(0, 0, 0, 0.38));
-  }
-}
-
-@keyframes targetRing {
-  to {
-    transform: translateX(-50%) rotate(360deg);
-  }
-}
-
-.forest-overlay {
+.memory-card__face {
   position: absolute;
   inset: 0;
-  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 2px solid var(--wood-deep);
+  border-radius: 3px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.memory-card__face--back {
+  color: var(--gold-bright);
+  background-color: var(--christmas-red);
+  background-image:
+    radial-gradient(circle at 25% 28%, rgba(255, 235, 190, 0.2) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 76% 72%, rgba(255, 235, 190, 0.15) 0 1px, transparent 1.5px),
+    repeating-linear-gradient(45deg, rgba(255, 225, 170, 0.1) 0 2px, transparent 2px 8px);
+  background-size: 18px 18px, 22px 22px, auto;
+  box-shadow: inset 0 0 0 3px rgba(255, 227, 168, 0.18);
+}
+
+.memory-card__face--back span {
+  font-family: var(--font-retro);
+  font-size: clamp(1.3rem, 4.6vw, 1.9rem);
+  line-height: 1;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+
+.memory-card__face--front {
+  gap: 2px;
+  padding: 8% 7% 7%;
+  color: var(--wood-deep);
+  background-color: var(--paper);
+  transform: rotateY(180deg);
+}
+
+.memory-card__face--front img {
+  width: 100%;
+  height: 66%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgba(61, 37, 26, 0.2));
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.memory-card__label {
+  font-size: clamp(0.58rem, 2.3vw, 0.74rem);
+  line-height: 1.1;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.memory-card.is-player .memory-card__face--front {
+  box-shadow: inset 0 0 0 2px rgba(49, 91, 66, 0.55);
+}
+
+.memory-card.is-chicken .memory-card__face--front {
+  box-shadow: inset 0 0 0 2px rgba(168, 50, 50, 0.55);
+}
+
+@media (hover: hover) {
+  .memory-card:not(:disabled):hover {
+    transform: translateY(-2px);
+  }
+
+  .memory-card:not(:disabled):hover .memory-card__face--back {
+    filter: brightness(1.08);
+  }
+}
+
+.memory-card:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+.memory-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
-  background: rgba(5, 16, 10, 0.58);
+  padding: 14px;
+  overflow-y: auto;
+  background: rgba(5, 16, 10, 0.64);
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
   animation: backdropIn 0.25s ease both;
 }
 
-.forest-scene--ready .forest-overlay,
-.forest-scene--won .forest-overlay,
-.forest-scene--lost .forest-overlay {
-  background: rgba(5, 16, 10, 0.64);
-}
-
-.forest-overlay__card {
-  width: min(100%, 356px);
-  padding: 18px 17px 19px;
+.memory-overlay__card {
+  width: min(100%, 340px);
+  padding: 17px 16px 18px;
   font-family: var(--font-cn);
   color: var(--ink);
   text-align: center;
@@ -1490,14 +1462,30 @@
   box-shadow:
     0 5px 0 rgba(0, 0, 0, 0.4),
     0 0 0 3px rgba(99, 63, 45, 0.35);
-  animation: forestCardIn 0.38s cubic-bezier(0.22, 0.9, 0.34, 1) both;
+  animation: memoryCardIn 0.38s cubic-bezier(0.22, 0.9, 0.34, 1) both;
 }
 
-.forest-overlay__card .pixel-kicker {
+.memory-overlay__card > p {
+  margin-top: 7px;
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.memory-overlay__card > p.pixel-kicker {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 0.55rem;
+  line-height: 1.6;
   color: var(--christmas-red);
 }
 
-.forest-overlay__card h2 {
+.memory-overlay__card strong {
+  color: var(--christmas-red);
+  font-weight: 700;
+}
+
+.memory-overlay__card h2 {
   margin-top: 6px;
   font-family: var(--font-cn);
   font-size: clamp(1.42rem, 4.8vw, 1.7rem);
@@ -1507,57 +1495,63 @@
   outline: none;
 }
 
-.forest-overlay__card > p:not(.pixel-kicker):not(.forest-result__reward) {
+.memory-overlay__card > .px-btn {
+  min-width: 174px;
+  margin-top: 13px;
+}
+
+.memory-result__art {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  min-height: 72px;
+  margin-bottom: 2px;
+}
+
+.memory-result__art img {
+  width: auto;
+  height: 72px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 4px rgba(61, 37, 26, 0.22));
+  animation: memoryResultPop 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.memory-overlay__card > p.memory-result__text {
   margin-top: 7px;
   font-size: 0.9rem;
   line-height: 1.7;
   color: var(--ink-soft);
 }
 
-.forest-overlay__card > .px-btn {
-  min-width: 174px;
-  margin-top: 13px;
+.memory-overlay__card > p.memory-result__score {
+  margin-top: 8px;
+  font-family: var(--font-retro);
+  font-size: 1.12rem;
+  line-height: 1.4;
+  color: var(--wood-brown);
 }
 
-.forest-result-chicken {
-  width: 92px;
-  height: auto;
-  margin: 0 auto 2px;
-  filter: drop-shadow(0 5px 4px rgba(61, 37, 26, 0.26));
-  animation: resultChicken 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+.memory-result__score b {
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--christmas-red);
 }
 
-.forest-result-bear {
-  width: 74px;
-  height: 74px;
-  margin: 0 auto 2px;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
-
-.forest-result__reward {
-  margin-top: 9px;
-  padding: 5px 7px;
-  font-size: 0.8rem;
-  line-height: 1.5;
-  color: var(--forest-green);
-  background: rgba(49, 91, 66, 0.1);
-  border: 1px dashed rgba(49, 91, 66, 0.4);
-}
-
-.forest-overlay__actions {
+.memory-result__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-top: 13px;
+  margin-top: 12px;
 }
 
-.forest-overlay__actions .px-btn {
-  flex: 1 1 122px;
+.memory-result__actions .px-btn {
+  flex: 1 1 112px;
 }
 
-.forest-footnote {
+.memory-footnote {
   margin-top: 10px;
   font-size: 0.8rem;
   line-height: 1.6;
@@ -1565,7 +1559,7 @@
   text-align: center;
 }
 
-@keyframes forestCardIn {
+@keyframes memoryCardIn {
   from {
     opacity: 0;
     transform: translateY(15px) scale(0.96);
@@ -1576,18 +1570,106 @@
   }
 }
 
-@keyframes resultChicken {
+@keyframes memoryResultPop {
   0% {
     opacity: 0;
-    transform: scale(0.4) rotate(-12deg);
+    transform: scale(0.4) rotate(-10deg);
   }
   70% {
     opacity: 1;
-    transform: scale(1.12) rotate(4deg);
+    transform: scale(1.1) rotate(3deg);
   }
   100% {
     opacity: 1;
     transform: scale(1) rotate(0deg);
+  }
+}
+
+@media (max-width: 480px) {
+  .memory-game {
+    padding: 12px;
+  }
+
+  .memory-game__head {
+    margin-bottom: 9px;
+  }
+
+  .memory-game__head h2 {
+    font-size: 1.5rem;
+  }
+
+  .memory-game__pairs {
+    padding: 3px 6px;
+    font-size: 0.52rem;
+  }
+
+  .memory-scoreboard {
+    gap: 5px;
+  }
+
+  .memory-scorecard {
+    gap: 0 5px;
+    padding: 6px;
+  }
+
+  .memory-scorecard img {
+    width: 30px;
+    height: 30px;
+  }
+
+  .memory-scorecard__name {
+    font-size: 0.8rem;
+  }
+
+  .memory-scorecard--chicken .memory-scorecard__name {
+    font-size: 0.74rem;
+  }
+
+  .memory-scorecard strong {
+    font-size: 0.98rem;
+  }
+
+  .memory-scorecard small {
+    font-size: 0.64rem;
+  }
+
+  .memory-vs {
+    font-size: 0.52rem;
+  }
+
+  .memory-talk {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .memory-talk__avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  .memory-talk__bubble {
+    padding: 6px 8px;
+    font-size: 0.8rem;
+  }
+
+  .memory-stage {
+    padding: 7px;
+  }
+
+  .memory-overlay {
+    padding: 9px;
+  }
+
+  .memory-overlay__card {
+    padding: 14px 12px 15px;
+  }
+
+  .memory-result__art img {
+    height: 58px;
+  }
+
+  .memory-footnote {
+    font-size: 0.74rem;
   }
 }
 
@@ -4057,50 +4139,6 @@
     font-size: 0.79rem;
   }
 
-  .forest-hud {
-    gap: 8px;
-  }
-
-  .forest-timer .pixel-kicker {
-    display: none;
-  }
-
-  .forest-timer strong {
-    font-size: 1.14rem;
-  }
-
-  .forest-round .pixel-kicker {
-    display: none;
-  }
-
-  .forest-message {
-    font-size: 0.8rem;
-  }
-
-  .forest-game {
-    padding: 12px;
-  }
-
-  .forest-scene {
-    aspect-ratio: 4 / 5.15;
-  }
-
-  .forest-overlay {
-    padding: 11px;
-  }
-
-  .forest-overlay__card {
-    padding: 15px 13px 16px;
-  }
-
-  .forest-result-chicken {
-    width: 78px;
-  }
-
-  .forest-result-bear {
-    width: 62px;
-    height: 62px;
-  }
 }
 
 @media (max-width: 420px) {
@@ -4228,11 +4266,9 @@
 /* 减少动态效果：关闭装饰动画，保留功能 */
 @media (prefers-reduced-motion: reduce) {
   .gift-box.is-complete,
-  .forest-spot.is-target .forest-spot__prop,
-  .forest-spot.is-target .forest-spot__ring,
   .chat-tap-hint,
   .final-hint,
-  .forest-result-chicken,
+  .memory-result__art img,
   .bed-bear.is-sleepy,
   .bedroom.is-dark .bedroom__zzz {
     animation: none !important;

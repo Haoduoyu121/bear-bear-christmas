@@ -66,11 +66,11 @@ interface LetterTypeFrame {
 
 type LetterTypeSegment = ReturnType<typeof buildLetterTypeTimeline>['to'];
 
-const TYPE_SENTENCE_PAUSE_MS = 160;
-const TYPE_PARAGRAPH_PAUSE_MS = 200;
-const TYPE_TYPO_HOLD_MS = 420;
-const TYPE_BACKSPACE_GAP_MS = 300;
-const TYPE_FINAL_HOLD_MS = 700;
+const TYPE_SENTENCE_PAUSE_MS = 550;
+const TYPE_PARAGRAPH_PAUSE_MS = 750;
+const TYPE_TYPO_HOLD_MS = 1000;
+const TYPE_BACKSPACE_GAP_MS = 650;
+const TYPE_FINAL_HOLD_MS = 900;
 
 function findPhraseStartToken(tokens: string[], phrase: string): number {
   const phraseChars = Array.from(phrase);
@@ -204,7 +204,7 @@ export function FinalGiftPage({ onBack, onOpenCollection }: FinalGiftPageProps) 
   const activeTypo = revealLetter ? null : activeFrame.typo;
 
   // 打字机：按预先生成的帧逐字推进。
-  // 普通帧每 16ms 一个字；句号 / 段尾会稍微停顿；
+  // 普通帧每 90ms 一个字；句号 / 段尾会停下来等读者；
   // 打错字的帧会先显示错字，停一下，再删掉、重新打对。
   useEffect(() => {
     if (stage !== 'letter' || revealLetter) return;

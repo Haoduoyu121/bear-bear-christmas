@@ -1,7 +1,10 @@
-/** 每个“字块”出现的间隔（毫秒）。越小越快。 */
-export const TYPE_STEP_MS = 16;
+/**
+ * 每个“字块”出现的间隔（毫秒）。越小越快。
+ * 90ms 大约是每秒 11 个字，再配合句号 / 段尾停顿，是能跟得上的读信速度。
+ */
+export const TYPE_STEP_MS = 90;
 /** 信纸展开后，第一个字出现前的留白（毫秒）。 */
-export const TYPE_BASE_DELAY_MS = 420;
+export const TYPE_BASE_DELAY_MS = 500;
 
 const CLOSING_PUNCTUATION = new Set(Array.from('，。！？；：、）》」』】〉…—·,.!?;:%)]}”’'));
 const OPENING_PUNCTUATION = new Set(Array.from('（《「『【〈“‘([{'));

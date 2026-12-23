@@ -662,7 +662,7 @@ try {
 
   // 打字机偶尔会打错一个字，然后删掉重新打对
   const typoLocator = page.locator('.typed-char.is-typo');
-  await typoLocator.waitFor({ state: 'visible', timeout: 6000 });
+  await typoLocator.waitFor({ state: 'visible', timeout: 8000 });
   const typoInfo = await typoLocator.evaluate((el) => ({
     text: el.textContent,
     tokenIndex: el.getAttribute('data-token-index'),
